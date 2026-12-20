@@ -73,25 +73,21 @@ export function Auth({ redirect, recover, finished }) {
         result = await cloud.auth.resetPasswordForEmail(email, {
           redirectTo: redirect,
         });
-      else if (phone) {
+      else if (login && phone) {
         const number = values.phone.replace(/[\s()-]/g, "");
         if (!/^\+[1-9]\d{6,14}$/.test(number))
           throw Error(
             "Include your country code, for example +1 212 555 0123.",
           );
         const settings = await authProviders();
-        if (!settings.phone || (fresh && !settings.autoConfirmPhone))
+        if (!settings.phone)
           throw Error(
             "Phone access is awaiting setup. Use email or Google for now.",
           );
-        const credentials = { phone: number, password };
-        result = fresh
-          ? await cloud.auth.signUp(credentials)
-          : await cloud.auth.signInWithPassword(credentials);
-        if (fresh && !result.error && !result.data.session)
-          throw Error(
-            "Signup could not be completed. If you already have an account, try signing in.",
-          );
+        result = await cloud.auth.signInWithPassword({
+          phone: number,
+          password,
+        });
       } else if (fresh)
         result = await cloud.auth.signUp({
           email,
@@ -137,7 +133,7 @@ export function Auth({ redirect, recover, finished }) {
               className={fresh ? "selected" : ""}
               disabled={busy}
               onClick={() => {
-                if (!providers.autoConfirmPhone) setPhone(false);
+                setPhone(false);
                 switchTo("signup");
               }}
             >
@@ -163,7 +159,7 @@ export function Auth({ redirect, recover, finished }) {
           >
             <b aria-hidden="true">G</b> Continue with Google
           </button>
-          {providers.phone && (!fresh || providers.autoConfirmPhone) && (
+          {login && providers.phone && (
             <button
               className="action"
               disabled={busy}
