@@ -913,3 +913,53 @@ dialog {
     overscroll-behavior-y: contain;
   }
 }
+.login > img {
+  margin: 4px auto 16px;
+  width: 125px;
+}
+.login .photo {
+  height: clamp(80px, 15dvh, 145px);
+  margin-bottom: 16px;
+}
+.auth h2 {
+  text-align: center;
+  margin: 14px auto;
+}
+.auth .link {
+  display: block;
+  margin: auto;
+}
+.auth .tabs button {
+  min-height: 38px;
+}
+.pass {
+  position: relative;
+}
+.pass input {
+  padding-right: 52px;
+}
+.pass button {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  text-align: center;
+  width: 48px;
+}
+.pass svg {
+  width: 19px;
+}
+.divider {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 10px 0;
+  color: #53665e;
+  font-size: 13px;
+}
+.divider:before,
+.divider:after {
+  content: "";
+  flex: 1;
+  height: 1px;
+  background: #dad3c6;
+}

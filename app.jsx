@@ -1,3 +1,4 @@
+import { Auth } from "./Auth";
 import Install from "./Install";
 import { exportStory } from "./story";
 import React, { useState as state, useEffect as effect } from "react";
@@ -154,14 +155,9 @@ function App() {
             trips: demo(),
           },
     );
-  const [emailSent, sent] = state(""),
-    [cooldown, count] = state(0);
-  effect(() => {
-    if (cooldown) {
-      const timer = setTimeout(() => count(cooldown - 1), 1000);
-      return () => clearTimeout(timer);
-    }
-  }, [cooldown]);
+  const [recover, setRecover] = state(false);
+  const redirect =
+    base + (invited ? "?join=" + encodeURIComponent(invited) : "");
   const invite = invited;
   const [preview, previewSet] = state(null),
     [error, fail] = state("");
@@ -198,9 +194,10 @@ function App() {
     const {
       data: { subscription },
     } = cloud.auth.onAuthStateChange((event, session) => {
+      if (event === "PASSWORD_RECOVERY") setRecover(true);
       if (event === "SIGNED_OUT") {
         set(null);
-        sent("");
+        setRecover(false);
         fail("");
       }
       setUser(session?.user.id || "");
@@ -327,6 +324,12 @@ function App() {
       {msg}
     </div>
   );
+  if (recover && user)
+    return (
+      <main className="small login">
+        <Auth redirect={redirect} recover finished={() => setRecover(false)} />
+      </main>
+    );
   if (error || invite || !db?.profile) {
     let answer = localStorage.getItem(answerKey);
     return (
@@ -379,77 +382,7 @@ function App() {
             {user === "" ? (
               <>
                 {!invite && <Photo n={5} />}
-                <h2>{emailSent ? "Check your inbox" : "Sign in to Joliday"}</h2>
-                {emailSent ? (
-                  <>
-                    <p>
-                      We requested a sign-in email for {emailSent}. Open the
-                      link or enter the email code here to stay in this app.
-                    </p>
-                    {form(
-                      async ({ token }) => {
-                        const { error } = await cloud.auth.verifyOtp({
-                          email: emailSent,
-                          token: token.trim(),
-                          type: "email",
-                        });
-                        if (error) throw error;
-                      },
-                      <Field
-                        label="Email code"
-                        name="token"
-                        inputMode="numeric"
-                        autoComplete="one-time-code"
-                        required
-                      />,
-                      "Verify code",
-                    )}
-                    <button className="action" onClick={() => sent("")}>
-                      Change email or resend
-                    </button>
-                  </>
-                ) : (
-                  <p>
-                    Plan with friends and keep your trips in sync across
-                    devices.
-                  </p>
-                )}
-                {!emailSent && (
-                  <>
-                    {form(
-                      async ({ email }) => {
-                        if (cooldown)
-                          throw Error(
-                            "Please wait " +
-                              cooldown +
-                              " seconds before requesting another email.",
-                          );
-                        const { error } = await cloud.auth.signInWithOtp({
-                          email,
-                          options: {
-                            emailRedirectTo:
-                              base +
-                              (invite
-                                ? "?join=" + encodeURIComponent(invite)
-                                : ""),
-                          },
-                        });
-                        if (error) throw error;
-                        sent(email);
-                        count(60);
-                      },
-                      <Field
-                        label="Email"
-                        type="email"
-                        name="email"
-                        required
-                      />,
-                      cooldown
-                        ? "Resend in " + cooldown + "s"
-                        : "Send sign-in email",
-                    )}
-                  </>
-                )}
+                <Auth redirect={redirect} />
                 <Install />
               </>
             ) : !db ? (

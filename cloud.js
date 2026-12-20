@@ -14,3 +14,11 @@ export async function rpc(action, payload = {}) {
   if (error) throw error;
   return data;
 }
+
+export async function authProviders() {
+  const response = await fetch(url + "/auth/v1/settings", {
+    headers: { apikey: key },
+  });
+  if (!response.ok) throw Error("Settings unavailable");
+  return (await response.json()).external;
+}
