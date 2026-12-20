@@ -20,5 +20,9 @@ export async function authProviders() {
     headers: { apikey: key },
   });
   if (!response.ok) throw Error("Settings unavailable");
-  return (await response.json()).external;
+  const settings = await response.json();
+  return {
+    ...settings.external,
+    autoConfirmPhone: settings.phone_autoconfirm === true,
+  };
 }

@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from "react";
 import { cloud, authProviders } from "./cloud";
-import { Smartphone, Eye, EyeOff } from "lucide-react";
+import { Smartphone, Mail, Eye, EyeOff } from "lucide-react";
 
 function Password({ fresh }) {
   const [visible, reveal] = useState(false);
@@ -32,12 +32,10 @@ export function Auth({ redirect, recover, finished }) {
   const [busy, lock] = useState(false),
     [error, fail] = useState(""),
     [message, notice] = useState("");
-  const [phone, setPhone] = useState(""),
+  const [phone, setPhone] = useState(false),
     [providers, configure] = useState({});
   const fresh = mode === "signup",
     login = mode === "login",
-    sms = mode === "sms",
-    verify = mode === "verify",
     update = mode === "update",
     reset = mode === "reset";
   useEffect(() => {
@@ -75,24 +73,26 @@ export function Auth({ redirect, recover, finished }) {
         result = await cloud.auth.resetPasswordForEmail(email, {
           redirectTo: redirect,
         });
-      else if (sms) {
+      else if (phone) {
         const number = values.phone.replace(/[\s()-]/g, "");
         if (!/^\+[1-9]\d{6,14}$/.test(number))
           throw Error(
             "Include your country code, for example +1 212 555 0123.",
           );
-        result = await cloud.auth.signInWithOtp({ phone: number });
-        if (!result.error) {
-          setPhone(number);
-          switchTo("verify");
-        }
-      } else if (verify)
-        result = await cloud.auth.verifyOtp({
-          phone,
-          token: values.token.trim(),
-          type: "sms",
-        });
-      else if (fresh)
+        const settings = await authProviders();
+        if (!settings.phone || (fresh && !settings.autoConfirmPhone))
+          throw Error(
+            "Phone access is awaiting setup. Use email or Google for now.",
+          );
+        const credentials = { phone: number, password };
+        result = fresh
+          ? await cloud.auth.signUp(credentials)
+          : await cloud.auth.signInWithPassword(credentials);
+        if (fresh && !result.error && !result.data.session)
+          throw Error(
+            "Signup could not be completed. If you already have an account, try signing in.",
+          );
+      } else if (fresh)
         result = await cloud.auth.signUp({
           email,
           password,
@@ -120,8 +120,6 @@ export function Auth({ redirect, recover, finished }) {
             login: "Welcome to Joliday",
             reset: "Reset your password",
             update: "Choose a new password",
-            sms: "Continue with phone",
-            verify: "Check your messages",
           }[mode]
         }
       </h2>
@@ -130,13 +128,18 @@ export function Auth({ redirect, recover, finished }) {
           <div className="tabs">
             <button
               className={login ? "selected" : ""}
+              disabled={busy}
               onClick={() => switchTo("login")}
             >
               Sign in
             </button>
             <button
               className={fresh ? "selected" : ""}
-              onClick={() => switchTo("signup")}
+              disabled={busy}
+              onClick={() => {
+                if (!providers.autoConfirmPhone) setPhone(false);
+                switchTo("signup");
+              }}
             >
               Sign up
             </button>
@@ -160,18 +163,25 @@ export function Auth({ redirect, recover, finished }) {
           >
             <b aria-hidden="true">G</b> Continue with Google
           </button>
-          {providers.phone && (
-            <button className="action" onClick={() => switchTo("sms")}>
-              <Smartphone size={18} />
-              Continue with phone
+          {providers.phone && (!fresh || providers.autoConfirmPhone) && (
+            <button
+              className="action"
+              disabled={busy}
+              onClick={() => {
+                setPhone(!phone);
+                switchTo(mode);
+              }}
+            >
+              {phone ? <Mail size={18} /> : <Smartphone size={18} />}{" "}
+              {phone ? "Continue with email" : "Continue with phone"}
             </button>
           )}
-          <div className="divider">or use email</div>
+          <div className="divider">or use {phone ? "phone" : "email"}</div>
         </>
       )}
       {message && <p role="status">{message}</p>}
-      <form key={mode} onSubmit={submit}>
-        {(login || fresh || reset) && (
+      <form key={mode + phone} onSubmit={submit}>
+        {!phone && (login || fresh || reset) && (
           <label>
             Email
             <input
@@ -183,30 +193,25 @@ export function Auth({ redirect, recover, finished }) {
             />
           </label>
         )}
+        {phone && (
+          <>
+            <label>
+              Phone number with country code
+              <input
+                name="phone"
+                type="tel"
+                autoComplete="tel"
+                required
+                placeholder="+1 212 555 0123"
+              />
+            </label>
+            <p>
+              We don’t verify this number. Save your password securely.
+              Phone-only accounts have no password recovery.
+            </p>
+          </>
+        )}
         {(login || fresh || update) && <Password fresh={!login} />}
-        {sms && (
-          <label>
-            Phone number with country code
-            <input
-              name="phone"
-              type="tel"
-              autoComplete="tel"
-              required
-              placeholder="+1 212 555 0123"
-            />
-          </label>
-        )}
-        {verify && (
-          <label>
-            SMS code sent to {phone}
-            <input
-              name="token"
-              inputMode="numeric"
-              autoComplete="one-time-code"
-              required
-            />
-          </label>
-        )}
         {error && (
           <p className="danger" role="alert">
             {error}
@@ -218,20 +223,24 @@ export function Auth({ redirect, recover, finished }) {
             : {
                 login: "Sign in",
                 signup: "Create account",
-                sms: "Send SMS code",
-                verify: "Verify code",
+
                 reset: "Send reset link",
                 update: "Save password",
               }[mode]}
         </button>
       </form>
-      {login ? (
+      {login && !phone ? (
         <button className="link" onClick={() => switchTo("reset")}>
           Forgot password?
         </button>
       ) : (
+        !login &&
         !update && (
-          <button className="link" onClick={() => switchTo("login")}>
+          <button
+            className="link"
+            disabled={busy}
+            onClick={() => switchTo("login")}
+          >
             Back to sign in
           </button>
         )
