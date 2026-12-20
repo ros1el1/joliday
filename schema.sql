@@ -31,7 +31,7 @@ begin
   else body||jsonb_build_object('rev',rev,'code',case when owner::text=u then code end) end),'[]') from joliday.trips where body->'members' ? u));
  elsif action='join' then
   m=coalesce(t.body#>array['members',u],payload->'member') || jsonb_build_object('rsvp',payload->>'rsvp');
-  if m is null or not (m->>'rsvp' in ('Going','Tentative','Not going')) then raise exception 'Invalid RSVP'; end if;
+  if m is null or (m->>'rsvp') is null or not (m->>'rsvp' in ('Going','Tentative','Not going')) then raise exception 'Invalid RSVP'; end if;
   update joliday.trips set body=jsonb_set(body,array['members',u],m),rev=rev+1 where id=t.id;
   return to_jsonb(t.id);
  elsif action='create' then
@@ -66,3 +66,6 @@ begin
  end if;
  return 'true';
 end $$;
+
+revoke all on function public.joliday(text,jsonb) from public;
+grant execute on function public.joliday(text,jsonb) to anon, authenticated;

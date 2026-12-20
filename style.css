@@ -647,7 +647,7 @@ footer {
   font-size: 12px;
   margin: 32px;
 }
-@media (max-width: 840px) {
+@media screen {
   nav {
     gap: 18px;
   }
@@ -664,7 +664,7 @@ footer {
     flex-basis: 31%;
   }
 }
-@media (max-width: 700px) {
+@media screen {
   :root {
     font-size: 14px;
   }
@@ -823,17 +823,6 @@ footer {
     font-size: 16px;
   }
 }
-@media (min-width: 701px) {
-  .intro {
-    padding-right: 335px;
-  }
-  .intro .badge {
-    position: absolute;
-    right: 22px;
-    top: 50%;
-    transform: translateY(-50%);
-  }
-}
 @container (aspect-ratio>1/1) {
   .photo.city img {
     transform: translateY(calc((100cqh - 100cqw) * 0.045));
@@ -855,4 +844,72 @@ footer {
 }
 .stats span:last-child {
   background: #daeae1;
+}
+
+html {
+  background: #e5ece6;
+}
+body {
+  max-width: 520px;
+  min-height: 100dvh;
+  margin: auto !important;
+  background: var(--cream);
+  box-shadow: 0 0 60px #20392f15;
+}
+header {
+  max-width: 520px;
+  left: 50%;
+  transform: translateX(-50%);
+  border-top: 1px solid #e5dfd1;
+}
+main {
+  padding-top: calc(28px + env(safe-area-inset-top));
+  padding-bottom: calc(112px + env(safe-area-inset-bottom));
+}
+.cover {
+  margin-top: -28px;
+}
+nav button {
+  min-height: 46px;
+  touch-action: manipulation;
+}
+nav .active:before {
+  content: "";
+  position: absolute;
+  top: 0;
+  background: #ee749d;
+  height: 3px;
+  width: 36px;
+  border-radius: 4px;
+}
+nav .active {
+  position: relative;
+  padding-top: 4px;
+}
+dialog {
+  max-width: min(94vw, 480px);
+}
+.login > img {
+  display: block;
+  margin: 24px auto 30px;
+}
+.login .photo {
+  height: 180px;
+  border-radius: 22px;
+  margin-bottom: 24px;
+}
+.login h2 {
+  margin-top: 20px;
+}
+.login button {
+  min-height: 46px;
+}
+@media (display-mode: standalone) {
+  body,
+  header {
+    max-width: 580px;
+  }
+  html {
+    overscroll-behavior-y: contain;
+  }
 }

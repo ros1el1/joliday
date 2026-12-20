@@ -1,5 +1,13 @@
 import { createClient } from "@supabase/supabase-js";
-const { VITE_SUPABASE_URL: url, VITE_SUPABASE_ANON_KEY: key } = import.meta.env;
+const url = import.meta.env.VITE_SUPABASE_URL || window.jolidayConfig?.url;
+const key =
+  import.meta.env.VITE_SUPABASE_ANON_KEY ||
+  window.jolidayConfig?.publishableKey;
+if (Boolean(url) !== Boolean(key) || !window.jolidayConfig) {
+  document.getElementById("root").textContent =
+    "Joliday settings unavailable. Please reload or contact the organizer.";
+  throw Error("Incomplete Joliday configuration");
+}
 export const cloud = url && key ? createClient(url, key) : null;
 export async function rpc(action, payload = {}) {
   const { data, error } = await cloud.rpc("joliday", { action, payload });

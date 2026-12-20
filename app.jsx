@@ -1,3 +1,4 @@
+import Install from "./Install";
 import { exportStory } from "./story";
 import React, { useState as state, useEffect as effect } from "react";
 import { createRoot } from "react-dom/client";
@@ -56,6 +57,7 @@ const responses = ["Going", "Tentative", "Not going"];
 const base = location.href.split(/[?#]/)[0];
 const params = new URLSearchParams(location.search);
 const invited = params.get("join") || sessionStorage.getItem("join");
+const answerKey = "joliday-rsvp-" + invited;
 if (invited) sessionStorage.setItem("join", invited);
 const initials = (s) =>
   s
@@ -152,8 +154,16 @@ function App() {
             trips: demo(),
           },
     );
-  const [invite, setInvite] = state(invited),
-    [preview, previewSet] = state(null),
+  const [emailSent, sent] = state(""),
+    [cooldown, count] = state(0);
+  effect(() => {
+    if (cooldown) {
+      const timer = setTimeout(() => count(cooldown - 1), 1000);
+      return () => clearTimeout(timer);
+    }
+  }, [cooldown]);
+  const invite = invited;
+  const [preview, previewSet] = state(null),
     [error, fail] = state("");
   const [search, query] = state(""),
     [filter, choose] = state("For you"),
@@ -185,19 +195,37 @@ function App() {
       localStorage.setItem("joliday", JSON.stringify(db));
       return;
     }
-    cloud.auth.getSession().then(({ data }) => {
-      if (data.session) {
-        setUser(data.session.user.id);
-        rpc("load")
-          .then(set)
-          .catch((e) => fail(e.message));
-      } else setUser("");
+    const {
+      data: { subscription },
+    } = cloud.auth.onAuthStateChange((event, session) => {
+      if (event === "SIGNED_OUT") {
+        set(null);
+        sent("");
+        fail("");
+      }
+      setUser(session?.user.id || "");
     });
     if (invite)
       rpc("preview", { code: invite })
         .then(previewSet)
         .catch((e) => fail(e.message));
+    return () => subscription.unsubscribe();
   }, []);
+  effect(() => {
+    if (!cloud || !user) return;
+    let active = true;
+    set(null);
+    rpc("load")
+      .then((d) => {
+        if (active) set(d);
+      })
+      .catch((e) => {
+        if (active) fail(e.message);
+      });
+    return () => {
+      active = false;
+    };
+  }, [user]);
   effect(() => {
     if (cloud && user && !busy && !modal) {
       let on = true;
@@ -291,7 +319,7 @@ function App() {
   ];
   function leaveInvite() {
     sessionStorage.removeItem("join");
-    sessionStorage.removeItem("answer");
+    localStorage.removeItem(answerKey);
     location.replace(base);
   }
   const alert = msg && (
@@ -300,9 +328,9 @@ function App() {
     </div>
   );
   if (error || invite || !db?.profile) {
-    let answer = sessionStorage.getItem("answer");
+    let answer = localStorage.getItem(answerKey);
     return (
-      <main className="small">
+      <main className="small login">
         <img width="145" src="./logo.svg" alt="Joliday" />
         {error ? (
           <>
@@ -337,7 +365,7 @@ function App() {
                       key={s}
                       className={answer === s ? "primary" : "action"}
                       onClick={() => {
-                        sessionStorage.setItem("answer", s);
+                        localStorage.setItem(answerKey, s);
                         previewSet({ ...preview });
                       }}
                     >
@@ -350,22 +378,79 @@ function App() {
               ))}
             {user === "" ? (
               <>
-                <h2>Sign in by email</h2>
-                {form(
-                  async ({ email }) => {
-                    const { error } = await cloud.auth.signInWithOtp({
-                      email,
-                      options: {
-                        emailRedirectTo:
-                          base + (invite ? "?join=" + invite : ""),
+                {!invite && <Photo n={5} />}
+                <h2>{emailSent ? "Check your inbox" : "Sign in to Joliday"}</h2>
+                {emailSent ? (
+                  <>
+                    <p>
+                      We requested a sign-in email for {emailSent}. Open the
+                      link or enter the email code here to stay in this app.
+                    </p>
+                    {form(
+                      async ({ token }) => {
+                        const { error } = await cloud.auth.verifyOtp({
+                          email: emailSent,
+                          token: token.trim(),
+                          type: "email",
+                        });
+                        if (error) throw error;
                       },
-                    });
-                    if (error) throw error;
-                    notify("Request accepted. Check your email for the link.");
-                  },
-                  <Field label="Email" type="email" name="email" required />,
-                  "Send sign-in link",
+                      <Field
+                        label="Email code"
+                        name="token"
+                        inputMode="numeric"
+                        autoComplete="one-time-code"
+                        required
+                      />,
+                      "Verify code",
+                    )}
+                    <button className="action" onClick={() => sent("")}>
+                      Change email or resend
+                    </button>
+                  </>
+                ) : (
+                  <p>
+                    Plan with friends and keep your trips in sync across
+                    devices.
+                  </p>
                 )}
+                {!emailSent && (
+                  <>
+                    {form(
+                      async ({ email }) => {
+                        if (cooldown)
+                          throw Error(
+                            "Please wait " +
+                              cooldown +
+                              " seconds before requesting another email.",
+                          );
+                        const { error } = await cloud.auth.signInWithOtp({
+                          email,
+                          options: {
+                            emailRedirectTo:
+                              base +
+                              (invite
+                                ? "?join=" + encodeURIComponent(invite)
+                                : ""),
+                          },
+                        });
+                        if (error) throw error;
+                        sent(email);
+                        count(60);
+                      },
+                      <Field
+                        label="Email"
+                        type="email"
+                        name="email"
+                        required
+                      />,
+                      cooldown
+                        ? "Resend in " + cooldown + "s"
+                        : "Send sign-in email",
+                    )}
+                  </>
+                )}
+                <Install />
               </>
             ) : !db ? (
               <p>Loading trips…</p>
@@ -384,7 +469,7 @@ function App() {
                         rsvp: answer,
                       });
                       sessionStorage.removeItem("join");
-                      sessionStorage.removeItem("answer");
+                      localStorage.removeItem(answerKey);
                       location.replace(
                         base +
                           "#" +
@@ -613,21 +698,19 @@ function App() {
           btn(x.name + " · Change RSVP", () =>
             open(
               "Change RSVP",
-              responses
-                .slice(0, 2)
-                .map((s) =>
-                  btn(s, () =>
-                    run(() =>
-                      save({
-                        ...x,
-                        members: {
-                          ...x.members,
-                          [user]: { ...x.members[user], rsvp: s },
-                        },
-                      }),
-                    ),
+              responses.slice(0, 2).map((s) =>
+                btn(s, () =>
+                  run(() =>
+                    save({
+                      ...x,
+                      members: {
+                        ...x.members,
+                        [user]: { ...x.members[user], rsvp: s },
+                      },
+                    }),
                   ),
                 ),
+              ),
             ),
           ),
         )}
@@ -1573,15 +1656,13 @@ function App() {
   }
   function template([place, cover, vibes, plans]) {
     const x = { ...blank(), place, name: place + " getaway", cover, vibes };
-    const entries = plans
-      .split("|")
-      .map((title, i) => ({
-        title,
-        day: 1 + Math.floor(i / 2),
-        id: uid(),
-        kind: "Activity",
-        time: i % 2 ? "15:00" : "10:00",
-      }));
+    const entries = plans.split("|").map((title, i) => ({
+      title,
+      day: 1 + Math.floor(i / 2),
+      id: uid(),
+      kind: "Activity",
+      time: i % 2 ? "15:00" : "10:00",
+    }));
     const options = [...planning, ...next].filter(
       (a) => a.owner === user || a.mode === "Collaborate",
     );
@@ -2052,6 +2133,7 @@ function App() {
     return (
       <>
         {header("Settings", btn("Back", back, "link"))}
+        <Install />
         {profileForm(profile)}
         {group(
           "Archived and cancelled",
@@ -2060,7 +2142,8 @@ function App() {
         {cloud ? (
           btn("Sign out", () =>
             run(async () => {
-              await cloud.auth.signOut();
+              const { error } = await cloud.auth.signOut({ scope: "local" });
+              if (error) throw error;
               location.replace(base);
             }),
           )
@@ -2089,9 +2172,6 @@ function App() {
     <>
       <header>
         <div className="row wrap">
-          <button className="brand" onClick={() => go()}>
-            <img src="./logo.svg" alt="Joliday" />
-          </button>
           <nav>
             {nav.map(([name, Icon], i) => (
               <button
@@ -2105,13 +2185,6 @@ function App() {
               </button>
             ))}
           </nav>
-          <button
-            className="account"
-            aria-label="Profile"
-            onClick={() => go("You")}
-          >
-            <Avatar name={profile.name} />
-          </button>
         </div>
       </header>
       <main
